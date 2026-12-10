@@ -1,19 +1,34 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { WeatherDecoy } from '@/components/WeatherDecoy';
 import { StealthTriage } from '@/components/StealthTriage';
 import { ChatDrawer } from '@/components/ChatDrawer';
 import type { ChatMessage, DemographicId, ScenarioOption } from '@/lib/mock-data';
+import { ApiError, dispatchIncident } from '@/lib/api-client';
+import type { DispatchRequest, DispatchResponse, DemographicCategory, ScenarioType } from '@/types/api';
+import { toast } from 'sonner';
 
 export default function HomePage() {
   const [unlocked, setUnlocked] = useState(false);
   const [gpsReady, setGpsReady] = useState(false);
-  const [coords, setCoords] = useState({ lat: 28.6139, lng: 77.209 });
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null });
   const [selectedDemographic, setSelectedDemographic] = useState<DemographicId | null>(null);
   const [activeChat, setActiveChat] = useState<{ caseId: string; helpline: string; scenario: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [sendingSos, setSendingSos] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const requestControllerRef = useRef<AbortController | null>(null);
+  const requestLockRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -31,11 +46,15 @@ export default function HomePage() {
   }, []);
 
   const wipeToDecoy = useCallback(() => {
+    requestControllerRef.current?.abort();
+    requestControllerRef.current = null;
+    requestLockRef.current = false;
     setUnlocked(false);
     setSelectedDemographic(null);
     setActiveChat(null);
     setMessages([]);
-    setSendingSos(false);
+    setCoords({ lat: null, lng: null });
+    setIsLoading(false);
   }, []);
 
   const handleQuickExit = useCallback(() => {
@@ -46,41 +65,68 @@ export default function HomePage() {
   }, [wipeToDecoy]);
 
   const postSilentDispatch = useCallback(
-    async (category: DemographicId | 'sos', scenario: string, coverStory?: string) => {
+    async (category: DemographicId | 'sos', scenario: string, coverStory?: string): Promise<DispatchResponse | null> => {
+      if (requestLockRef.current) return null;
+      requestLockRef.current = true;
+      setIsLoading(true);
+      const controller = new AbortController();
+      requestControllerRef.current = controller;
+
+      const categoryMap: Record<DemographicId, DemographicCategory> = {
+        child: 'Child',
+        woman: 'Woman',
+        senior: 'Senior Citizen',
+        adult: 'Adult',
+      };
+      const payload: DispatchRequest = {
+        category: category === 'sos' ? 'SOS' : categoryMap[category],
+        scenario: scenario as ScenarioType,
+        lat: coords.lat,
+        lng: coords.lng,
+        ...(coverStory ? { coverStory } : {}),
+        timestamp: new Date().toISOString(),
+      };
+
       try {
-        await fetch('/api/dispatch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            category,
-            scenario,
-            lat: coords.lat,
-            lng: coords.lng,
-            coverStory,
-            timestamp: new Date().toISOString(),
-          }),
-        });
-      } catch {
-        // Silent fallback so triage never blocks victim
+        const response = await dispatchIncident(payload, controller.signal);
+        if (!mountedRef.current || controller.signal.aborted) return null;
+        if (!response.success) throw new ApiError('Dispatch was not accepted.', 'HTTP_ERROR');
+        return response;
+      } catch (error: unknown) {
+        if (controller.signal.aborted || (error instanceof ApiError && error.code === 'ABORTED')) return null;
+        if (mountedRef.current) {
+          const message = error instanceof ApiError
+            ? error.code === 'NETWORK_ERROR'
+              ? 'Dispatch could not connect. Please try again when safe.'
+              : error.code === 'HTTP_ERROR'
+                ? 'Dispatch could not be completed. Please try again when safe.'
+                : 'Dispatch returned an invalid response. Please try again when safe.'
+            : 'Dispatch failed unexpectedly. Please try again when safe.';
+          toast.error(message);
+        }
+        return null;
+      } finally {
+        if (requestControllerRef.current === controller) requestControllerRef.current = null;
+        requestLockRef.current = false;
+        if (mountedRef.current) setIsLoading(false);
       }
     },
-    [coords]
+    [coords, wipeToDecoy]
   );
 
   const handleSos = useCallback(async () => {
-    if (sendingSos) return;
-    setSendingSos(true);
-    await postSilentDispatch('sos', 'Emergency SOS (112)');
-    handleQuickExit();
-  }, [handleQuickExit, postSilentDispatch, sendingSos]);
+    const response = await postSilentDispatch('sos', 'IMMEDIATE_SOS');
+    if (response?.success) wipeToDecoy();
+  }, [postSilentDispatch, wipeToDecoy]);
 
   const handleSelectScenario = useCallback(
     async (scenario: ScenarioOption) => {
       if (!selectedDemographic) return;
-      await postSilentDispatch(selectedDemographic, scenario.label);
+      const response = await postSilentDispatch(selectedDemographic, scenario.label);
+      if (!response?.success) return;
       if (scenario.mode === 'counseling') {
         setActiveChat({
-          caseId: `NV-${scenario.helpline}-${Math.floor(100 + Math.random() * 900)}`,
+          caseId: response.caseId,
           helpline: scenario.helpline,
           scenario: scenario.label,
         });
@@ -119,9 +165,9 @@ export default function HomePage() {
   return (
     <StealthTriage
       selectedDemographic={selectedDemographic}
-      sendingSos={sendingSos}
-      onSelectDemographic={setSelectedDemographic}
-      onBack={() => setSelectedDemographic(null)}
+      sendingSos={isLoading}
+      onSelectDemographic={(id) => { if (!requestLockRef.current) setSelectedDemographic(id); }}
+      onBack={() => { if (!requestLockRef.current) setSelectedDemographic(null); }}
       onSelectScenario={handleSelectScenario}
       onSos={handleSos}
       onQuickExit={handleQuickExit}

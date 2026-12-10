@@ -3,3 +3,88 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
 }
+
+export type DemographicCategory = 'Child' | 'Woman' | 'Senior Citizen' | 'Adult';
+export type ScenarioType =
+  | 'Physical Abuse' | 'School Bullying' | 'Feeling Sad / Alone' | 'Unsafe Touch'
+  | 'Domestic Violence' | 'Stalking / Followed' | 'Workplace Harassment' | 'Dowry / Forced Act'
+  | 'Neglect / No Food' | 'Medical Emergency' | 'Property / Money Threat' | 'Verbal / Physical Abuse'
+  | 'Severe Stress / Crisis' | 'Extortion / Blackmail' | 'Family Pressure' | 'Threat to Life'
+  | 'IMMEDIATE_SOS';
+export type IndianHelplineCode = '112' | '1098' | '181' | '14567' | '14416' | 'NGO';
+export type UrgencyTier = 'CRITICAL_SOS' | 'URGENT_DISPATCH' | 'NGO_COUNSELING_OUTREACH';
+
+export interface DispatchRequest {
+  category: DemographicCategory | 'SOS';
+  scenario: ScenarioType;
+  lat: number | null;
+  lng: number | null;
+  coverStory?: string;
+  timestamp: string;
+}
+
+export interface DispatchLogStatus {
+  emailSent: boolean;
+  smsSent: boolean;
+  targetHelpline: IndianHelplineCode;
+  dispatchedAt: string;
+  recipientSummary?: string;
+}
+
+export interface IncidentRecord {
+  caseId: string;
+  category: DemographicCategory | 'SOS';
+  scenario: ScenarioType;
+  urgency: UrgencyTier;
+  assignedHelpline: IndianHelplineCode;
+  lat: number | null;
+  lng: number | null;
+  resolvedAddress?: string;
+  coverStory?: string;
+  timestamp: string;
+  dispatchStatus: DispatchLogStatus;
+  chatEnabled: boolean;
+}
+
+export interface DispatchResponse {
+  success: boolean;
+  caseId: string;
+  urgency: UrgencyTier;
+  assignedHelpline: IndianHelplineCode;
+  chatEnabled: boolean;
+  dispatchStatus: DispatchLogStatus;
+}
+
+export interface IncidentListResponse {
+  incidents: IncidentRecord[];
+}
+
+export interface ChatMessagePayload {
+  caseId: string;
+  sender: 'victim' | 'responder';
+  text: string;
+  timestamp: string;
+}
+
+export interface JoinCaseRoomPayload {
+  caseId: string;
+  role: 'victim' | 'responder';
+}
+
+export interface WipeSessionPayload {
+  caseId: string;
+  reason: 'quick_exit' | 'inactivity_timeout' | 'resolved';
+}
+
+export interface ServerToClientEvents {
+  'incident:new': (incident: IncidentRecord) => void;
+  'incident:updated': (incident: IncidentRecord) => void;
+  'chat:message': (message: ChatMessagePayload) => void;
+  'chat:wipe': (payload: WipeSessionPayload) => void;
+}
+
+export interface ClientToServerEvents {
+  'chat:join': (payload: JoinCaseRoomPayload) => void;
+  'chat:message': (message: ChatMessagePayload) => void;
+  'chat:wipe': (payload: WipeSessionPayload) => void;
+}
