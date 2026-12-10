@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CHAT_STARTER_CHIPS, type ChatMessage, type ViewState } from '@/lib/mock-data';
+import { CHAT_STARTER_CHIPS, type ChatMessage } from '@/lib/mock-data';
+import { StatusPills } from './StatusPills';
+import { ErrorBanner } from './ErrorBanner';
+import { useMockLoad } from './useMockLoad';
 
 interface Props {
   activeChat: { caseId: string; helpline: string; scenario: string } | null;
@@ -10,17 +13,19 @@ interface Props {
   onWipeAndClose: () => void;
 }
 
+const CHAT_STEPS = ['Connecting', 'Finding a counselor', 'Secure channel ready'] as const;
+
 export function ChatDrawer({ activeChat, messages, onSendMessage, onWipeAndClose }: Props) {
-  const [viewState, setViewState] = useState<ViewState>('loading');
+  const { viewState, setViewState, activeStep, triggerLoad } = useMockLoad('loading');
   const [draft, setDraft] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(60);
 
   useEffect(() => {
     if (!activeChat) return;
-    setViewState('loading');
-    const t = setTimeout(() => setViewState(messages.length > 0 ? 'populated' : 'empty'), 900);
-    return () => clearTimeout(t);
-  }, [activeChat]);
+    triggerLoad(() => {
+      if (messages.length === 0) setViewState('empty');
+    });
+  }, [activeChat, triggerLoad, setViewState]);
 
   useEffect(() => {
     if (!activeChat) return;
@@ -61,22 +66,19 @@ export function ChatDrawer({ activeChat, messages, onSendMessage, onWipeAndClose
         Connected to {activeChat.helpline} • {activeChat.scenario} • Case {activeChat.caseId} (RAM-only)
       </div>
 
+      {viewState === 'error' && (
+        <ErrorBanner
+          message="Couldn't reach a counselor. Retry"
+          onRetry={() => triggerLoad()}
+        />
+      )}
+
       <div className="min-h-56 max-h-80 rounded-xl border border-border-subtle bg-background p-3 flex flex-col gap-2 overflow-y-auto">
         {viewState === 'loading' ? (
           <div className="flex flex-col gap-3">
+            <StatusPills steps={CHAT_STEPS} activeStep={activeStep} />
             <div className="h-10 w-3/4 rounded-xl bg-border-subtle animate-pulse" />
             <div className="h-10 w-2/3 self-end rounded-xl bg-border-subtle animate-pulse" />
-          </div>
-        ) : viewState === 'error' ? (
-          <div className="flex flex-col gap-3 py-4">
-            <p className="text-[15px] font-bold">Counselor link interrupted</p>
-            <button
-              type="button"
-              onClick={() => { setViewState('loading'); setTimeout(() => setViewState('empty'), 900); }}
-              className="min-h-12 rounded-xl bg-navy-primary text-white text-[15px] font-bold"
-            >
-              Retry
-            </button>
           </div>
         ) : viewState === 'empty' || messages.length === 0 ? (
           <div className="flex flex-col gap-2">

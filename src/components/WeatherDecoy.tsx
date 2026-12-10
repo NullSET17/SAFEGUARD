@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { CITY_WEATHER_MAP, DECOY_WEATHER, type CityWeather, type ViewState } from '@/lib/mock-data';
+import { CITY_WEATHER_MAP, DECOY_WEATHER, type CityWeather } from '@/lib/mock-data';
 import { CitySearchControls } from './CitySearchControls';
 import { ForecastOutput } from './ForecastOutput';
+import { useMockLoad } from './useMockLoad';
 
 interface Props {
   onUnlock: () => void;
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export function WeatherDecoy({ onUnlock, gpsReady }: Props) {
-  const [viewState, setViewState] = useState<ViewState>('populated');
+  const { viewState, setViewState, activeStep, triggerLoad } = useMockLoad('populated');
   const [weather, setWeather] = useState<CityWeather>(DECOY_WEATHER);
   const [cityQuery, setCityQuery] = useState('');
   const tapCountRef = useRef(0);
@@ -29,11 +30,9 @@ export function WeatherDecoy({ onUnlock, gpsReady }: Props) {
   };
 
   const loadCity = (cityName: string) => {
-    setViewState('loading');
-    setTimeout(() => {
+    triggerLoad(() => {
       setWeather(CITY_WEATHER_MAP[cityName] ?? { ...DECOY_WEATHER, city: cityName });
-      setViewState('populated');
-    }, 900);
+    });
   };
 
   const handleSearchChange = (value: string) => {
@@ -75,6 +74,7 @@ export function WeatherDecoy({ onUnlock, gpsReady }: Props) {
           <ForecastOutput
             weather={weather}
             viewState={viewState}
+            activeStep={activeStep}
             gpsReady={gpsReady}
             onHeaderTap={handleHeaderTap}
             onSelectCity={loadCity}

@@ -40,6 +40,8 @@ export interface IncidentRecord {
   urgency: UrgencyLevel;
   helpline: string;
   helplineName: string;
+  gpsConfidence: number;
+  routingConfidence: number;
   lat: number;
   lng: number;
   address: string;
@@ -50,6 +52,7 @@ export interface IncidentRecord {
     channel: 'EMAIL' | 'SMS' | 'WEBSOCKET';
     target: string;
     status: 'SENT' | 'DELIVERED' | 'QUEUED';
+    latencyMs: number;
     detail: string;
     timestamp: string;
   }[];
@@ -170,6 +173,8 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
     urgency: 'CRITICAL',
     helpline: '112',
     helplineName: '112 National Emergency Police',
+    gpsConfidence: 0.96,
+    routingConfidence: 0.99,
     lat: 12.9716,
     lng: 77.5946,
     address: 'MG Road Sector 2, Bengaluru 560001',
@@ -180,6 +185,7 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
         channel: 'SMS',
         target: '+91-112-PCR-CONTROL',
         status: 'DELIVERED',
+        latencyMs: 118,
         detail: '1-Tap SOS dispatched to nearest Hoysala PCR unit.',
         timestamp: new Date(Date.now() - 1000 * 28).toISOString(),
       },
@@ -193,6 +199,8 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
     urgency: 'CRITICAL',
     helpline: '181',
     helplineName: 'Women Helpline + 112 PCR',
+    gpsConfidence: 0.94,
+    routingConfidence: 0.97,
     lat: 28.6289,
     lng: 77.2156,
     address: 'Block C, Connaught Place, New Delhi 110001',
@@ -203,6 +211,7 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
         channel: 'SMS',
         target: '+91-181-PCR-DISPATCH',
         status: 'DELIVERED',
+        latencyMs: 142,
         detail: 'Silent GPS pin & priority alert dispatched to nearest PCR.',
         timestamp: new Date(Date.now() - 1000 * 88).toISOString(),
       },
@@ -210,6 +219,7 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
         channel: 'EMAIL',
         target: 'nodal.181@delhi.gov.in',
         status: 'SENT',
+        latencyMs: 215,
         detail: 'Incident dossier + Google Maps link sent via central server.',
         timestamp: new Date(Date.now() - 1000 * 87).toISOString(),
       },
@@ -223,6 +233,8 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
     urgency: 'OUTREACH',
     helpline: '14416',
     helplineName: 'Tele-MANAS & Childline NGO',
+    gpsConfidence: 0.91,
+    routingConfidence: 0.95,
     lat: 19.0760,
     lng: 72.8777,
     address: 'Sector 4, Kurla West, Mumbai 400070',
@@ -234,9 +246,22 @@ export const INITIAL_INCIDENTS: IncidentRecord[] = [
         channel: 'WEBSOCKET',
         target: 'Counselor Desk #04',
         status: 'DELIVERED',
+        latencyMs: 84,
         detail: 'Ephemeral chat session active. Zero local trace on victim device.',
         timestamp: new Date(Date.now() - 1000 * 238).toISOString(),
       },
     ],
   },
+];
+
+export const DISPATCH_LATENCY_METRICS = [
+  { label: 'NV-112-901', ms: 118, urgency: 'CRITICAL' as UrgencyLevel },
+  { label: 'NV-1098-441', ms: 142, urgency: 'CRITICAL' as UrgencyLevel },
+  { label: 'NV-14416-209', ms: 84, urgency: 'OUTREACH' as UrgencyLevel },
+];
+
+export const HELPLINE_COUNT_METRICS = [
+  { helpline: '112', count: 4, urgency: 'CRITICAL' as UrgencyLevel },
+  { helpline: '181', count: 3, urgency: 'CRITICAL' as UrgencyLevel },
+  { helpline: '14416', count: 5, urgency: 'OUTREACH' as UrgencyLevel },
 ];

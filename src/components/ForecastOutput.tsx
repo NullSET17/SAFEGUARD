@@ -2,18 +2,24 @@
 
 import React from 'react';
 import { DECOY_CITY_CHIPS, type CityWeather, type ViewState } from '@/lib/mock-data';
+import { StatusPills } from './StatusPills';
+import { ErrorBanner } from './ErrorBanner';
 
 interface Props {
   weather: CityWeather;
   viewState: ViewState;
+  activeStep: number;
   gpsReady: boolean;
   onHeaderTap: () => void;
   onSelectCity: (city: string) => void;
 }
 
+const WEATHER_STEPS = ['Locating', 'Fetching forecast', 'Reading air quality'] as const;
+
 export function ForecastOutput({
   weather,
   viewState,
+  activeStep,
   gpsReady,
   onHeaderTap,
   onSelectCity,
@@ -42,6 +48,13 @@ export function ForecastOutput({
         )}
       </button>
 
+      {viewState === 'error' && (
+        <ErrorBanner
+          message="Weather unavailable. Check connection."
+          onRetry={() => onSelectCity(weather.city)}
+        />
+      )}
+
       {viewState === 'empty' ? (
         <section className="rounded-2xl border border-border-subtle bg-surface p-4 flex flex-col gap-3">
           <h2 className="text-lg font-bold">Choose a city for weather</h2>
@@ -61,22 +74,11 @@ export function ForecastOutput({
         </section>
       ) : viewState === 'loading' ? (
         <div className="flex flex-col gap-4">
+          <StatusPills steps={WEATHER_STEPS} activeStep={activeStep} />
           <div className="h-40 rounded-2xl bg-border-subtle animate-pulse" />
           <div className="h-24 rounded-2xl bg-border-subtle animate-pulse" />
           <div className="h-44 rounded-2xl bg-border-subtle animate-pulse" />
         </div>
-      ) : viewState === 'error' ? (
-        <section className="rounded-2xl border border-border-subtle bg-surface p-4 flex flex-col gap-3">
-          <h2 className="text-lg font-bold">Unable to load weather</h2>
-          <p className="text-[15px] text-muted">Weather sensor feed timed out. Please try again.</p>
-          <button
-            type="button"
-            onClick={() => onSelectCity(weather.city)}
-            className="min-h-12 rounded-xl bg-navy-primary text-white text-[15px] font-bold"
-          >
-            Retry
-          </button>
-        </section>
       ) : (
         <>
           <section className="rounded-2xl bg-navy-primary text-white p-5 flex flex-col gap-2 shadow-sm">
