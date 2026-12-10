@@ -3,7 +3,6 @@ import type {
   DispatchRequest,
   DispatchResponse,
   DispatchLogStatus,
-  IncidentListResponse,
   IncidentRecord,
   IndianHelplineCode,
   ScenarioType,
@@ -114,7 +113,7 @@ async function parseJson<T>(response: Response): Promise<T> {
   }
 }
 
-async function requestJson<T>(url: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+async function requestJson(url: string, init: RequestInit, signal?: AbortSignal): Promise<unknown> {
   if (signal?.aborted) throw new ApiError('The request was aborted.', 'ABORTED');
   let response: Response;
   try {
@@ -136,12 +135,274 @@ async function requestJson<T>(url: string, init: RequestInit, signal?: AbortSign
     throw new ApiError('The server rejected the request.', 'HTTP_ERROR', response.status, details);
   }
   try {
-    return await parseJson<T>(response);
+    return await parseJson<unknown>(response);
   } catch (error: unknown) {
     if (signal?.aborted || isAbortError(error)) throw new ApiError('The request was aborted.', 'ABORTED');
     if (error instanceof ApiError) throw error;
     throw new ApiError('The response could not be processed.', 'INVALID_RESPONSE');
   }
+}
+
+type JsonRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): JsonRecord | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  return value as JsonRecord;
+}
+
+function firstValue(source: JsonRecord, keys: readonly string[]): unknown {
+  for (const key of keys) {
+    const value = source[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
+
+function readString(source: JsonRecord, keys: readonly string[]): string | undefined {
+  const value = firstValue(source, keys);
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function readNumber(source: JsonRecord, keys: readonly string[]): number | undefined {
+  const value = firstValue(source, keys);
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function readNullableNumber(source: JsonRecord, keys: readonly string[]): number | null {
+  return readNumber(source, keys) ?? null;
+}
+
+function readBoolean(source: JsonRecord, keys: readonly string[]): boolean | undefined {
+  const value = firstValue(source, keys);
+  if (typeof value === 'boolean') return value;
+  if (value === 1 || value === 'true' || value === '1') return true;
+  if (value === 0 || value === 'false' || value === '0') return false;
+  return undefined;
+}
+
+function unwrapJsonEnvelope(value: unknown): unknown {
+  const record = asRecord(value);
+  if (!record) return value;
+  if (record.success === false) {
+    throw new ApiError(
+      readString(record, ['error', 'message']) ?? 'The server reported an unsuccessful response.',
+      'HTTP_ERROR',
+    );
+  }
+  if (record.success === true && record.data !== undefined) return record.data;
+  return value;
+}
+
+function normalizeCategory(value: unknown, fallback: IncidentRecord['category']): IncidentRecord['category'] {
+  if (typeof value !== 'string') return fallback;
+  const category = value.trim().toLowerCase();
+  if (category === 'child') return 'Child';
+  if (category === 'woman' || category === 'women') return 'Woman';
+  if (category === 'senior' || category === 'senior citizen' || category === 'elder') return 'Senior Citizen';
+  if (category === 'adult') return 'Adult';
+  if (category === 'sos' || category === 'sos_direct' || category === 'sos-direct') return 'SOS';
+  return fallback;
+}
+
+const SCENARIO_VALUES: readonly ScenarioType[] = [
+  'Physical Abuse', 'School Bullying', 'Feeling Sad / Alone', 'Unsafe Touch',
+  'Domestic Violence', 'Stalking / Followed', 'Workplace Harassment', 'Dowry / Forced Act',
+  'Neglect / No Food', 'Medical Emergency', 'Property / Money Threat', 'Verbal / Physical Abuse',
+  'Severe Stress / Crisis', 'Extortion / Blackmail', 'Family Pressure', 'Threat to Life',
+  'IMMEDIATE_SOS',
+];
+
+function normalizeScenario(value: unknown, fallback: ScenarioType = 'IMMEDIATE_SOS'): ScenarioType {
+  if (typeof value !== 'string') return fallback;
+  if (value === 'Emergency SOS (112)' || value === 'SOS') return 'IMMEDIATE_SOS';
+  return SCENARIO_VALUES.find((scenario) => scenario === value) ?? fallback;
+}
+
+function normalizeUrgency(value: unknown, fallback: UrgencyTier = 'NGO_COUNSELING_OUTREACH'): UrgencyTier {
+  if (typeof value !== 'string') return fallback;
+  const urgency = value.trim().toUpperCase();
+  if (urgency === 'CRITICAL' || urgency === 'CRITICAL_SOS') return 'CRITICAL_SOS';
+  if (urgency === 'URGENT' || urgency === 'URGENT_DISPATCH') return 'URGENT_DISPATCH';
+  if (urgency === 'OUTREACH' || urgency === 'COUNSELOR_OUTREACH' || urgency === 'NGO_COUNSELING_OUTREACH') {
+    return 'NGO_COUNSELING_OUTREACH';
+  }
+  return fallback;
+}
+
+function normalizeHelpline(value: unknown, fallback: IndianHelplineCode = 'NGO'): IndianHelplineCode {
+  if (typeof value !== 'string') return fallback;
+  const helpline = value.trim();
+  return HELPLINE_CODES.find((code) => code === helpline) ?? fallback;
+}
+
+let demoCaseSequence = 0;
+
+function createCaseId(helpline: IndianHelplineCode): string {
+  demoCaseSequence += 1;
+  return `NV-${helpline}-${String(Date.now()).slice(-4)}${demoCaseSequence % 10}`;
+}
+
+function normalizeDispatchStatus(
+  value: unknown,
+  root: JsonRecord,
+  helpline: IndianHelplineCode,
+  timestamp: string,
+): DispatchLogStatus {
+  const status = asRecord(value) ?? {};
+  const emailSent = readBoolean(status, ['emailSent', 'email_sent', 'emailDispatched', 'email_dispatched'])
+    ?? readBoolean(root, ['emailSent', 'email_sent', 'emailDispatched', 'email_dispatched'])
+    ?? false;
+  const smsSent = readBoolean(status, ['smsSent', 'sms_sent', 'smsDispatched', 'sms_dispatched'])
+    ?? readBoolean(root, ['smsSent', 'sms_sent', 'smsDispatched', 'sms_dispatched'])
+    ?? false;
+  const dispatchedAt = readString(status, ['dispatchedAt', 'dispatched_at', 'timestamp', 'created_at'])
+    ?? timestamp;
+  const recipientSummary = readString(status, ['recipientSummary', 'recipient_summary', 'detail']);
+
+  return {
+    emailSent,
+    smsSent,
+    targetHelpline: normalizeHelpline(
+      firstValue(status, ['targetHelpline', 'target_helpline', 'assignedHelpline', 'assigned_helpline'])
+        ?? firstValue(root, ['targetHelpline', 'target_helpline']),
+      helpline,
+    ),
+    dispatchedAt,
+    ...(recipientSummary ? { recipientSummary } : {}),
+  };
+}
+
+function normalizeDispatchResponse(
+  value: unknown,
+  payload: DispatchRequest,
+): DispatchResponse & DispatchRequest {
+  const unwrapped = unwrapJsonEnvelope(value);
+  const root = asRecord(unwrapped);
+  if (!root) throw new ApiError('The dispatch response had an unexpected shape.', 'INVALID_RESPONSE');
+  if (root.success === false) {
+    throw new ApiError(readString(root, ['error', 'message']) ?? 'Dispatch was not accepted.', 'HTTP_ERROR');
+  }
+
+  const demo = buildDemoDispatch(payload);
+  const urgency = normalizeUrgency(
+    firstValue(root, ['urgency', 'urgencyLevel', 'urgency_level']),
+    demo.urgency,
+  );
+  const assignedHelpline = normalizeHelpline(
+    firstValue(root, ['assignedHelpline', 'assigned_helpline', 'targetHelpline', 'target_helpline']),
+    demo.assignedHelpline,
+  );
+  const caseId = readString(root, ['caseId', 'case_id', 'case_code', 'id']) ?? createCaseId(assignedHelpline);
+  const timestamp = readString(root, ['timestamp', 'created_at', 'dispatchedAt', 'dispatched_at'])
+    ?? payload.timestamp;
+  const chatEnabled = readBoolean(root, ['chatEnabled', 'chat_enabled'])
+    ?? urgency === 'NGO_COUNSELING_OUTREACH';
+
+  return {
+    ...payload,
+    success: readBoolean(root, ['success']) ?? true,
+    caseId,
+    urgency,
+    assignedHelpline,
+    chatEnabled,
+    dispatchStatus: normalizeDispatchStatus(
+      firstValue(root, ['dispatchStatus', 'dispatch_status', 'dispatchLog', 'dispatch_log']),
+      root,
+      assignedHelpline,
+      timestamp,
+    ),
+  };
+}
+
+function normalizeIncidentRecord(value: unknown): IncidentRecord | null {
+  const outer = asRecord(value);
+  if (!outer) return null;
+  const root = asRecord(outer.incident) ?? outer;
+  const urgency = normalizeUrgency(
+    firstValue(root, ['urgency', 'urgencyLevel', 'urgency_level']),
+  );
+  const rawScenario = firstValue(root, ['scenario', 'scenarioLabel', 'scenario_label']);
+  const scenario = normalizeScenario(rawScenario);
+  const category = normalizeCategory(
+    firstValue(root, ['category', 'demographic']),
+    scenario === 'IMMEDIATE_SOS' ? 'SOS' : 'Adult',
+  );
+  const assignedHelpline = normalizeHelpline(
+    firstValue(root, ['assignedHelpline', 'assigned_helpline', 'targetHelpline', 'helpline']),
+  );
+  const timestamp = readString(root, ['timestamp', 'createdAt', 'created_at']) ?? new Date().toISOString();
+  const caseId = readString(root, ['caseId', 'case_id', 'case_code', 'id']) ?? createCaseId(assignedHelpline);
+  const resolvedAddress = readString(root, ['resolvedAddress', 'resolved_address', 'address']);
+  const coverStory = readString(root, ['coverStory', 'cover_story']);
+  const chatEnabled = readBoolean(root, ['chatEnabled', 'chat_enabled'])
+    ?? urgency === 'NGO_COUNSELING_OUTREACH';
+
+  return {
+    caseId,
+    category,
+    scenario,
+    urgency,
+    assignedHelpline,
+    lat: readNullableNumber(root, ['lat', 'latitude']),
+    lng: readNullableNumber(root, ['lng', 'longitude']),
+    ...(resolvedAddress ? { resolvedAddress } : {}),
+    ...(coverStory ? { coverStory } : {}),
+    timestamp,
+    dispatchStatus: normalizeDispatchStatus(
+      firstValue(root, ['dispatchStatus', 'dispatch_status', 'dispatchLog', 'dispatch_log']),
+      root,
+      assignedHelpline,
+      timestamp,
+    ),
+    chatEnabled,
+  };
+}
+
+function normalizeWeather(value: unknown, fallback: CityWeather): CityWeather {
+  const unwrapped = unwrapJsonEnvelope(value);
+  const outer = asRecord(unwrapped);
+  if (!outer) throw new ApiError('The weather response had an unexpected shape.', 'INVALID_RESPONSE');
+  const nestedWeather = asRecord(firstValue(outer, ['weather', 'current', 'data']));
+  const source: JsonRecord = nestedWeather ? { ...outer, ...nestedWeather } : outer;
+  const aqiRecord = asRecord(firstValue(source, ['airQuality', 'air_quality', 'aqiData', 'aqi'])) ?? {};
+  const forecastValue = firstValue(source, ['forecast', 'daily', 'days']);
+  const forecast = Array.isArray(forecastValue) && forecastValue.length > 0
+    ? forecastValue.map((entry, index) => {
+      const item = asRecord(entry) ?? {};
+      const base = fallback.forecast[index % fallback.forecast.length];
+      return {
+        day: readString(item, ['day', 'date', 'name']) ?? base.day,
+        condition: readString(item, ['condition', 'summary', 'weather']) ?? base.condition,
+        highC: readNumber(item, ['highC', 'high_c', 'temperatureMax', 'temperature_max', 'max']) ?? base.highC,
+        lowC: readNumber(item, ['lowC', 'low_c', 'temperatureMin', 'temperature_min', 'min']) ?? base.lowC,
+      };
+    })
+    : fallback.forecast;
+
+  const aqiValue = readNumber(source, ['aqi', 'airQualityIndex', 'air_quality_index'])
+    ?? readNumber(aqiRecord, ['aqi', 'index', 'value'])
+    ?? fallback.aqi;
+
+  return {
+    city: readString(source, ['city', 'name', 'location']) ?? fallback.city,
+    tempC: readNumber(source, ['tempC', 'temp_c', 'temperatureC', 'temperature_c', 'temperature'])
+      ?? fallback.tempC,
+    condition: readString(source, ['condition', 'summary', 'weather']) ?? fallback.condition,
+    feelsLikeC: readNumber(source, ['feelsLikeC', 'feels_like_c', 'apparentTemperature', 'apparent_temperature'])
+      ?? fallback.feelsLikeC,
+    humidity: readNumber(source, ['humidity', 'relativeHumidity', 'relative_humidity']) ?? fallback.humidity,
+    windKmh: readNumber(source, ['windKmh', 'wind_kmh', 'windSpeed', 'wind_speed']) ?? fallback.windKmh,
+    aqi: aqiValue,
+    aqiLabel: readString(source, ['aqiLabel', 'aqi_label', 'aqiCategory', 'aqi_category'])
+      ?? readString(aqiRecord, ['label', 'category'])
+      ?? fallback.aqiLabel,
+    forecast,
+  };
 }
 
 const categoryToDemographic: Record<DemographicCategory, DemographicId> = {
@@ -159,13 +420,6 @@ const demographicCategoryById: Record<DemographicId, DemographicCategory> = {
 };
 
 const HELPLINE_CODES: readonly IndianHelplineCode[] = ['112', '1098', '181', '14567', '14416', 'NGO'];
-let demoCaseSequence = 0;
-
-function normalizeHelpline(value: string): IndianHelplineCode {
-  return HELPLINE_CODES.includes(value as IndianHelplineCode)
-    ? value as IndianHelplineCode
-    : 'NGO';
-}
 
 function findScenario(category: DemographicCategory | 'SOS', scenario: ScenarioType): ScenarioOption | undefined {
   if (category === 'SOS') return undefined;
@@ -182,12 +436,12 @@ function buildDemoDispatch(payload: DispatchRequest): DispatchResponse & Dispatc
       : option?.urgency === 'URGENT'
         ? 'URGENT_DISPATCH'
         : 'NGO_COUNSELING_OUTREACH';
-  const demographicHelpline = payload.category === 'SOS'
+  const demographicId = payload.category === 'SOS' ? null : categoryToDemographic[payload.category];
+  const demographicHelpline = demographicId === null
     ? '112'
-    : DEMOGRAPHICS.find((item) => item.id === categoryToDemographic[payload.category])?.defaultHelpline ?? 'NGO';
+    : DEMOGRAPHICS.find((item) => item.id === demographicId)?.defaultHelpline ?? 'NGO';
   const assignedHelpline = normalizeHelpline(option?.helpline ?? demographicHelpline);
-  demoCaseSequence += 1;
-  const caseId = `NV-${assignedHelpline}-${String(Date.now()).slice(-4)}${demoCaseSequence % 10}`;
+  const caseId = createCaseId(assignedHelpline);
   const dispatchedAt = new Date().toISOString();
   const dispatchStatus: DispatchLogStatus = {
     emailSent: true,
@@ -245,7 +499,7 @@ export function dispatchIncident(
   payload: DispatchRequest,
   signal?: AbortSignal,
 ): Promise<DemoCached<DispatchResponse & DispatchRequest>> {
-  const liveRequest = requestJson<DispatchResponse>('/api/dispatch', {
+  const liveRequest = requestJson('/api/dispatch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -256,22 +510,29 @@ export function dispatchIncident(
       coverStory: payload.coverStory,
       timestamp: payload.timestamp,
     }),
-  }, signal).then((response) => {
-    if (!response.success) throw new ApiError('Dispatch was not accepted.', 'HTTP_ERROR');
-    return { ...response, ...payload };
-  });
+  }, signal).then((response) => normalizeDispatchResponse(response, payload));
 
   return withDemoFallback(liveRequest, () => buildDemoDispatch(payload), signal);
 }
 
 export async function fetchIncidents(signal?: AbortSignal): Promise<DemoCachedIncidentList> {
-  const liveRequest = requestJson<IncidentListResponse>('/api/incidents', { method: 'GET' }, signal)
-    .then((result) => {
-      if (typeof result !== 'object' || result === null || !Array.isArray(result.incidents)) {
-        throw new ApiError('The incident response had an unexpected shape.', 'INVALID_RESPONSE');
-      }
-      return result.incidents;
-    });
+  const liveRequest = requestJson('/api/incidents', { method: 'GET' }, signal).then((result) => {
+    const unwrapped = unwrapJsonEnvelope(result);
+    const record = asRecord(unwrapped);
+    const rows = Array.isArray(unwrapped)
+      ? unwrapped
+      : firstValue(record ?? {}, ['incidents', 'items', 'data']);
+    if (!Array.isArray(rows)) {
+      throw new ApiError('The incident response had an unexpected shape.', 'INVALID_RESPONSE');
+    }
+    const incidents = rows
+      .map(normalizeIncidentRecord)
+      .filter((incident): incident is IncidentRecord => incident !== null);
+    if (rows.length > 0 && incidents.length === 0) {
+      throw new ApiError('The incident response had no valid records.', 'INVALID_RESPONSE');
+    }
+    return incidents;
+  });
   const result = await withDemoFallback(
     liveRequest,
     () => INITIAL_INCIDENTS.map(mockIncidentRecord),
@@ -290,13 +551,8 @@ export async function fetchDecoyWeather(
   if (query?.lng != null) params.set('lng', String(query.lng));
   const search = params.toString();
   const url = search ? `/api/weather?${search}` : '/api/weather';
-  const liveRequest = requestJson<CityWeather>(url, { method: 'GET' }, signal).then((weather) => {
-    if (typeof weather !== 'object' || weather === null || typeof weather.city !== 'string' ||
-      typeof weather.tempC !== 'number' || !Array.isArray(weather.forecast)) {
-      throw new ApiError('The weather response had an unexpected shape.', 'INVALID_RESPONSE');
-    }
-    return weather;
-  });
+  const liveRequest = requestJson(url, { method: 'GET' }, signal)
+    .then((weather) => normalizeWeather(weather, DECOY_WEATHER));
   return withDemoFallback(liveRequest, () => {
     if (query?.city) {
       const matchingCity = Object.keys(CITY_WEATHER_MAP)

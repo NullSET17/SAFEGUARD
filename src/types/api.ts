@@ -4,6 +4,65 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
+/** The exact category values accepted by `POST /api/process` and `POST /api/upload`. */
+export type ProcessCategory = 'CHILD' | 'WOMAN' | 'SENIOR' | 'ADULT' | 'SOS_DIRECT';
+
+/** `POST /api/process` uses COUNSELOR_OUTREACH in its JSON response. */
+export type ProcessUrgencyLevel = 'CRITICAL_SOS' | 'URGENT_DISPATCH' | 'COUNSELOR_OUTREACH';
+
+export type RecommendedAction =
+  | 'IMMEDIATE_POLICE_DISPATCH'
+  | 'NGO_COVER_VISIT'
+  | 'EPHEMERAL_COUNSELOR_CHAT';
+
+/** JSON request accepted by `POST /api/process`. */
+export interface ProcessTriageRequest {
+  category: ProcessCategory;
+  scenario: string;
+  userMessage?: string;
+  coverStory?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+/** `data` payload returned by `POST /api/process`. */
+export interface TriageAnalysis {
+  urgencyLevel: ProcessUrgencyLevel;
+  assignedHelpline: Exclude<IndianHelplineCode, 'NGO'>;
+  responderBrief: string;
+  recommendedAction: RecommendedAction;
+  deescalationReply: string;
+}
+
+/** JSON response envelope returned by `POST /api/process`. */
+export type ProcessTriageResponse = ApiResponse<TriageAnalysis>;
+
+/** Metadata fields accepted by `POST /api/upload` alongside its file field. */
+export interface EvidenceUploadMetadata {
+  caseId: string;
+  category: ProcessCategory;
+  scenario: string;
+}
+
+/** `data` payload returned by `POST /api/upload`. */
+export interface EvidenceUploadResult {
+  caseId: string;
+  evidenceId: string;
+}
+
+/** JSON response envelope returned by `POST /api/upload`. */
+export type EvidenceUploadResponse = ApiResponse<EvidenceUploadResult>;
+
+/** Raw JSON object returned by `GET /api/health`. */
+export interface HealthResponse {
+  status: 'ok';
+  timestamp: string;
+  readiness: {
+    aiKeyPresent: boolean;
+    supabasePresent: boolean;
+  };
+}
+
 export type DemographicCategory = 'Child' | 'Woman' | 'Senior Citizen' | 'Adult';
 export type ScenarioType =
   | 'Physical Abuse' | 'School Bullying' | 'Feeling Sad / Alone' | 'Unsafe Touch'
