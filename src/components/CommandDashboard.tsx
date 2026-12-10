@@ -13,6 +13,7 @@ import { CopyButton } from './CopyButton';
 import { ErrorBanner } from './ErrorBanner';
 import { MetricsCharts } from './MetricsCharts';
 import { FileDropzone } from './FileDropzone';
+import { ExportActions } from './ExportActions';
 import { useMockLoad } from './useMockLoad';
 
 const CMD_STEPS = ['Connecting to feed', 'Loading incidents', 'Resolving address'] as const;
@@ -136,7 +137,10 @@ export function CommandDashboard() {
           </section>
 
           <section className="lg:col-span-5 rounded-2xl bg-command-surface border border-command-border p-4 flex flex-col gap-3">
-            <h2 className="text-lg font-bold">GPS Pin & Dispatch Log</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">GPS Pin & Dispatch Log</h2>
+              <ExportActions viewState={viewState} incident={selected} chatMessages={activeMessages} />
+            </div>
             {viewState === 'loading' ? (
               <div className="h-44 rounded-xl bg-command-border animate-pulse" />
             ) : viewState === 'populated' && selected ? (
