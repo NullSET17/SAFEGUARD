@@ -1,69 +1,146 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import React, { useCallback, useEffect, useState } from 'react';
+import { WeatherDecoy } from '@/components/WeatherDecoy';
+import { TriageHeader } from '@/components/TriageHeader';
+import { DemographicGrid } from '@/components/DemographicGrid';
+import { ScenarioGrid } from '@/components/ScenarioGrid';
+import { CoverStoryInput } from '@/components/CoverStoryInput';
+import { ChatDrawer } from '@/components/ChatDrawer';
+import { SosDock } from '@/components/SosDock';
+import type { ChatMessage, DemographicId, ScenarioOption } from '@/lib/mock-data';
+
+export default function HomePage() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [gpsReady, setGpsReady] = useState(false);
+  const [coords, setCoords] = useState({ lat: 28.6139, lng: 77.209 });
+  const [selectedDemographic, setSelectedDemographic] = useState<DemographicId | null>(null);
+  const [activeChat, setActiveChat] = useState<{ caseId: string; helpline: string; scenario: string } | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sendingSos, setSendingSos] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setGpsReady(true);
+        },
+        () => setGpsReady(true),
+        { timeout: 3000 }
+      );
+    } else {
+      setGpsReady(true);
+    }
+  }, []);
+
+  const wipeToDecoy = useCallback(() => {
+    setUnlocked(false);
+    setSelectedDemographic(null);
+    setActiveChat(null);
+    setMessages([]);
+    setSendingSos(false);
+  }, []);
+
+  const handleQuickExit = useCallback(() => {
+    wipeToDecoy();
+    if (typeof window !== 'undefined') {
+      window.location.replace('https://google.com');
+    }
+  }, [wipeToDecoy]);
+
+  const postSilentDispatch = useCallback(
+    async (category: DemographicId | 'sos', scenario: string, coverStory?: string) => {
+      try {
+        await fetch('/api/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category,
+            scenario,
+            lat: coords.lat,
+            lng: coords.lng,
+            coverStory,
+            timestamp: new Date().toISOString(),
+          }),
+        });
+      } catch {
+        // Silent fallback so triage never blocks victim
+      }
+    },
+    [coords]
+  );
+
+  const handleSos = useCallback(async () => {
+    if (sendingSos) return;
+    setSendingSos(true);
+    await postSilentDispatch('sos', 'Emergency SOS (112)');
+    handleQuickExit();
+  }, [handleQuickExit, postSilentDispatch, sendingSos]);
+
+  const handleSelectScenario = useCallback(
+    async (scenario: ScenarioOption) => {
+      if (!selectedDemographic) return;
+      await postSilentDispatch(selectedDemographic, scenario.label);
+      if (scenario.mode === 'counseling') {
+        setActiveChat({
+          caseId: `NV-${scenario.helpline}-${Math.floor(100 + Math.random() * 900)}`,
+          helpline: scenario.helpline,
+          scenario: scenario.label,
+        });
+        setMessages([]);
+      } else {
+        wipeToDecoy();
+      }
+    },
+    [postSilentDispatch, selectedDemographic, wipeToDecoy]
+  );
+
+  if (!unlocked) {
+    return <WeatherDecoy onUnlock={() => setUnlocked(true)} gpsReady={gpsReady} />;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+    <div className="min-h-dvh bg-background text-foreground flex flex-col">
+      <TriageHeader onQuickExit={handleQuickExit} />
+
+      <main className="flex-1 w-full pb-28">
+        <div className="max-w-7xl mx-auto px-4 md:px-6 py-5 lg:grid lg:grid-cols-12 gap-6 flex flex-col">
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            {!selectedDemographic ? (
+              <DemographicGrid onSelect={setSelectedDemographic} />
+            ) : (
+              <ScenarioGrid
+                demographic={selectedDemographic}
+                onBack={() => setSelectedDemographic(null)}
+                onSelectScenario={handleSelectScenario}
+              />
+            )}
+            {activeChat && (
+              <CoverStoryInput
+                onSave={(story) => postSilentDispatch(selectedDemographic ?? 'adult', activeChat.scenario, story)}
+              />
+            )}
+          </div>
+
+          <div className="lg:col-span-7">
+            <ChatDrawer
+              activeChat={activeChat}
+              messages={messages}
+              onSendMessage={(text) =>
+                activeChat &&
+                setMessages((prev) => [
+                  ...prev,
+                  { id: `${Date.now()}`, caseId: activeChat.caseId, sender: 'victim', text, timestamp: new Date().toISOString() },
+                ])
+              }
+              onWipeAndClose={wipeToDecoy}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
         </div>
       </main>
+
+      <SosDock sending={sendingSos} onSos={handleSos} />
     </div>
   );
 }
