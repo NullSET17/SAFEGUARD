@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useShortcuts } from './useShortcuts';
 
 interface Props {
   onSave: (story: string) => void;
@@ -9,13 +10,21 @@ interface Props {
 export function CoverStoryInput({ onSave }: Props) {
   const [coverStory, setCoverStory] = useState('');
   const [saved, setSaved] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const handleSave = () => {
     const trimmed = coverStory.trim();
     if (!trimmed) return;
     onSave(trimmed);
     setSaved(true);
+    document.getElementById('safevoice-chat-input')?.focus();
   };
+
+  useShortcuts({
+    onCtrlEnter: (target) => {
+      if (target === inputRef.current) handleSave();
+    },
+  });
 
   return (
     <div className="rounded-xl border border-border-subtle bg-surface p-3 flex flex-col gap-2">
@@ -24,6 +33,7 @@ export function CoverStoryInput({ onSave }: Props) {
       </label>
       <div className="flex gap-2">
         <input
+          ref={inputRef}
           type="text"
           value={coverStory}
           onChange={(e) => {

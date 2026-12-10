@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CHAT_STARTER_CHIPS, type ChatMessage } from '@/lib/mock-data';
 import { StatusPills } from './StatusPills';
 import { ErrorBanner } from './ErrorBanner';
 import { useMockLoad } from './useMockLoad';
+import { useShortcuts } from './useShortcuts';
 
 interface Props {
   activeChat: { caseId: string; helpline: string; scenario: string } | null;
@@ -19,6 +20,19 @@ export function ChatDrawer({ activeChat, messages, onSendMessage, onWipeAndClose
   const { viewState, setViewState, activeStep, triggerLoad } = useMockLoad('loading');
   const [draft, setDraft] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(60);
+  const chatInputRef = useRef<HTMLInputElement>(null);
+
+  useShortcuts({
+    enabled: Boolean(activeChat),
+    onCtrlEnter: (target) => {
+      if (target === chatInputRef.current && draft.trim()) {
+        setSecondsLeft(60);
+        setViewState('populated');
+        onSendMessage(draft.trim());
+        setDraft('');
+      }
+    },
+  });
 
   useEffect(() => {
     if (!activeChat) return;
@@ -113,6 +127,8 @@ export function ChatDrawer({ activeChat, messages, onSendMessage, onWipeAndClose
         className="flex gap-2"
       >
         <input
+          ref={chatInputRef}
+          id="safevoice-chat-input"
           type="text"
           value={draft}
           onChange={(e) => { setSecondsLeft(60); setDraft(e.target.value); }}

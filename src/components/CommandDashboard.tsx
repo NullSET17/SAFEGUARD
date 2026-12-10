@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   COMMAND_SAMPLE_CHIPS,
@@ -15,6 +15,7 @@ import { MetricsCharts } from './MetricsCharts';
 import { FileDropzone } from './FileDropzone';
 import { ExportActions } from './ExportActions';
 import { useMockLoad } from './useMockLoad';
+import { useShortcuts } from './useShortcuts';
 
 const CMD_STEPS = ['Connecting to feed', 'Loading incidents', 'Resolving address'] as const;
 
@@ -25,6 +26,7 @@ export function CommandDashboard() {
   const [messagesByCase, setMessagesByCase] = useState<Record<string, ChatMessage[]>>({});
   const [attachments, setAttachments] = useState<File[]>([]);
   const [draft, setDraft] = useState('');
+  const replyInputRef = useRef<HTMLInputElement>(null);
 
   // TODO: Plug in Socket.io real-time listener here (incident:new, chat:message)
 
@@ -50,8 +52,7 @@ export function CommandDashboard() {
     }
   }, [viewState]);
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendReply = () => {
     if (!draft.trim() || !selectedCaseId) return;
     const msg: ChatMessage = {
       id: `${Date.now()}`,
@@ -63,6 +64,17 @@ export function CommandDashboard() {
     setMessagesByCase((prev) => ({ ...prev, [selectedCaseId]: [...(prev[selectedCaseId] ?? []), msg] }));
     setDraft('');
     toast.success('Message sent');
+  };
+
+  useShortcuts({
+    onCtrlEnter: (target) => {
+      if (target === replyInputRef.current) sendReply();
+    },
+  });
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    sendReply();
   };
 
   return (
@@ -197,6 +209,7 @@ export function CommandDashboard() {
             </div>
             <form onSubmit={handleSend} className="flex gap-2">
               <input
+                ref={replyInputRef}
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
