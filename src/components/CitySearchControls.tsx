@@ -10,6 +10,7 @@ interface Props {
   onSearchSubmit: (e: React.FormEvent) => void;
   onSelectCity: (city: string) => void;
   onSetViewState: (st: ViewState) => void;
+  onRequestGps?: () => void;
 }
 
 export function CitySearchControls({
@@ -19,6 +20,7 @@ export function CitySearchControls({
   onSearchSubmit,
   onSelectCity,
   onSetViewState,
+  onRequestGps,
 }: Props) {
   return (
     <div className="flex flex-col gap-4">
@@ -33,7 +35,18 @@ export function CitySearchControls({
       </form>
 
       <section className="rounded-2xl border border-border-subtle bg-surface p-4 flex flex-col gap-3">
-        <h2 className="text-lg font-bold">Quick Cities</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">Quick Cities</h2>
+          {onRequestGps && (
+            <button
+              type="button"
+              onClick={onRequestGps}
+              className="min-h-11 px-3 rounded-xl border border-border-subtle bg-background text-xs font-medium text-muted hover:text-foreground transition-colors"
+            >
+              📍 Use My Current Location
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           {DECOY_CITY_CHIPS.map((city) => (
             <button
@@ -47,23 +60,6 @@ export function CitySearchControls({
           ))}
         </div>
       </section>
-
-      {process.env.NODE_ENV === 'development' && (
-        <div className="flex flex-wrap gap-2">
-          {(['empty', 'loading', 'populated', 'error'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => onSetViewState(st)}
-              className={`min-h-11 min-w-11 px-3 py-1.5 rounded-lg text-xs font-bold ${
-                viewState === st ? 'bg-navy-primary text-white' : 'bg-border-subtle text-foreground'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

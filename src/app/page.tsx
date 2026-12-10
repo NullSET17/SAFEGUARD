@@ -13,26 +13,33 @@ import type { ChatMessage, DemographicId, ScenarioOption } from '@/lib/mock-data
 export default function HomePage() {
   const [unlocked, setUnlocked] = useState(false);
   const [gpsReady, setGpsReady] = useState(false);
-  const [coords, setCoords] = useState({ lat: 28.6139, lng: 77.209 });
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [selectedDemographic, setSelectedDemographic] = useState<DemographicId | null>(null);
   const [activeChat, setActiveChat] = useState<{ caseId: string; helpline: string; scenario: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sendingSos, setSendingSos] = useState(false);
 
-  useEffect(() => {
+  const requestGps = useCallback(() => {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
           setGpsReady(true);
         },
-        () => setGpsReady(true),
-        { timeout: 3000 }
+        (err) => {
+          console.warn('Geolocation error:', err.message);
+          setGpsReady(true);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } else {
       setGpsReady(true);
     }
   }, []);
+
+  useEffect(() => {
+    requestGps();
+  }, [requestGps]);
 
   const wipeToDecoy = useCallback(() => {
     setUnlocked(false);
@@ -51,6 +58,21 @@ export default function HomePage() {
 
   const postSilentDispatch = useCallback(
     async (category: DemographicId | 'sos', scenario: string, coverStory?: string) => {
+      let activeCoords = coords;
+      if (!activeCoords && typeof navigator !== 'undefined' && navigator.geolocation) {
+        activeCoords = await new Promise<{ latitude: number; longitude: number } | null>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const next = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+              setCoords(next);
+              resolve(next);
+            },
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 3000, maximumAge: 0 }
+          );
+        });
+      }
+
       try {
         await fetch('/api/dispatch', {
           method: 'POST',
@@ -58,8 +80,8 @@ export default function HomePage() {
           body: JSON.stringify({
             category,
             scenario,
-            lat: coords.lat,
-            lng: coords.lng,
+            latitude: activeCoords?.latitude ?? null,
+            longitude: activeCoords?.longitude ?? null,
             coverStory,
             timestamp: new Date().toISOString(),
           }),
@@ -97,7 +119,7 @@ export default function HomePage() {
   );
 
   if (!unlocked) {
-    return <WeatherDecoy onUnlock={() => setUnlocked(true)} gpsReady={gpsReady} />;
+    return <WeatherDecoy onUnlock={() => setUnlocked(true)} gpsReady={gpsReady} onRequestGps={requestGps} />;
   }
 
   return (

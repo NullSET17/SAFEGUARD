@@ -9,9 +9,10 @@ import { useMockLoad } from './useMockLoad';
 interface Props {
   onUnlock: () => void;
   gpsReady: boolean;
+  onRequestGps?: () => void;
 }
 
-export function WeatherDecoy({ onUnlock, gpsReady }: Props) {
+export function WeatherDecoy({ onUnlock, gpsReady, onRequestGps }: Props) {
   const { viewState, setViewState, activeStep, triggerLoad } = useMockLoad('populated');
   const [weather, setWeather] = useState<CityWeather>(DECOY_WEATHER);
   const [cityQuery, setCityQuery] = useState('');
@@ -68,6 +69,7 @@ export function WeatherDecoy({ onUnlock, gpsReady }: Props) {
             onSearchSubmit={handleSearchSubmit}
             onSelectCity={loadCity}
             onSetViewState={setViewState}
+            onRequestGps={onRequestGps}
           />
         </div>
         <div className="lg:col-span-7">
