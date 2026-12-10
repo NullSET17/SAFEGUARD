@@ -265,3 +265,7 @@ export const HELPLINE_COUNT_METRICS = [
   { helpline: '181', count: 3, urgency: 'CRITICAL' as UrgencyLevel },
   { helpline: '14416', count: 5, urgency: 'OUTREACH' as UrgencyLevel },
 ];
+
+export const MOCK_ATTACHMENTS: { name: string; sizeLabel: string; type: string }[] = [
+  { name: 'counselor-referral-note.pdf', sizeLabel: '812 KB', type: 'application/pdf' },
+];

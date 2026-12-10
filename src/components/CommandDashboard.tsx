@@ -12,6 +12,7 @@ import { StatusPills } from './StatusPills';
 import { CopyButton } from './CopyButton';
 import { ErrorBanner } from './ErrorBanner';
 import { MetricsCharts } from './MetricsCharts';
+import { FileDropzone } from './FileDropzone';
 import { useMockLoad } from './useMockLoad';
 
 const CMD_STEPS = ['Connecting to feed', 'Loading incidents', 'Resolving address'] as const;
@@ -21,6 +22,7 @@ export function CommandDashboard() {
   const [incidents] = useState<IncidentRecord[]>(INITIAL_INCIDENTS);
   const [selectedCaseId, setSelectedCaseId] = useState<string>(INITIAL_INCIDENTS[0].caseId);
   const [messagesByCase, setMessagesByCase] = useState<Record<string, ChatMessage[]>>({});
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [draft, setDraft] = useState('');
 
   // TODO: Plug in Socket.io real-time listener here (incident:new, chat:message)
@@ -34,6 +36,10 @@ export function CommandDashboard() {
       toast.success(`Loaded case ${caseId}`);
     });
   };
+
+  useEffect(() => {
+    setAttachments([]);
+  }, [selectedCaseId]);
 
   useEffect(() => {
     if (viewState === 'error') {
@@ -167,6 +173,11 @@ export function CommandDashboard() {
             ) : (
               <p className="text-[15px] text-slate-300">Select a sample incident from the queue.</p>
             )}
+            <FileDropzone
+              files={attachments}
+              onFilesChange={setAttachments}
+              disabled={viewState !== 'populated' || !selected}
+            />
           </section>
 
           <section className="lg:col-span-3 rounded-2xl bg-command-surface border border-command-border p-4 flex flex-col gap-3">
