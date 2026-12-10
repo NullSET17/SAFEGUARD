@@ -1,62 +1,242 @@
-export interface DemoSample {
-  id: string;
-  label: string;
-  category: "Child" | "Woman" | "Senior Citizen" | "Adult";
-  scenario: string;
-  helpline: "112" | "1098" | "181" | "14567" | "14416";
-  urgency: "CRITICAL" | "OUTREACH";
-  coverStory?: string;
-  fallbackResponse: {
-    caseId: string;
-    assignedHelpline: string;
-    dispatchStatus: string;
-    latencyMs: number;
-  };
+export type DemographicId = 'child' | 'woman' | 'senior' | 'adult';
+export type ViewState = 'empty' | 'loading' | 'populated' | 'error';
+export type UrgencyLevel = 'CRITICAL' | 'URGENT' | 'OUTREACH';
+
+export interface CityWeather {
+  city: string;
+  tempC: number;
+  condition: string;
+  feelsLikeC: number;
+  humidity: number;
+  windKmh: number;
+  aqi: number;
+  aqiLabel: string;
+  forecast: { day: string; condition: string; highC: number; lowC: number }[];
 }
 
-export const DEMO_SAMPLES: DemoSample[] = [
+export interface DemographicOption {
+  id: DemographicId;
+  label: string;
+  cardTitle: string;
+  emoji: string;
+  defaultHelpline: string;
+}
+
+export interface ScenarioOption {
+  id: string;
+  label: string;
+  sublabel: string;
+  mode: 'immediate' | 'counseling';
+  helpline: string;
+  helplineName: string;
+  urgency: UrgencyLevel;
+}
+
+export interface IncidentRecord {
+  caseId: string;
+  category: DemographicId | 'sos';
+  categoryLabel: string;
+  scenario: string;
+  urgency: UrgencyLevel;
+  helpline: string;
+  helplineName: string;
+  lat: number;
+  lng: number;
+  address: string;
+  coverStory?: string;
+  timestamp: string;
+  mode: 'immediate' | 'counseling';
+  dispatchLogs: {
+    channel: 'EMAIL' | 'SMS' | 'WEBSOCKET';
+    target: string;
+    status: 'SENT' | 'DELIVERED' | 'QUEUED';
+    detail: string;
+    timestamp: string;
+  }[];
+}
+
+export interface ChatMessage {
+  id: string;
+  caseId: string;
+  sender: 'victim' | 'responder';
+  text: string;
+  timestamp: string;
+}
+
+export const DECOY_CITY_CHIPS = ['Bengaluru', 'Delhi', 'Mumbai'] as const;
+
+export const CITY_WEATHER_MAP: Record<string, CityWeather> = {
+  Bengaluru: {
+    city: 'Bengaluru',
+    tempC: 24,
+    condition: 'Pleasant Breeze',
+    feelsLikeC: 25,
+    humidity: 58,
+    windKmh: 14,
+    aqi: 68,
+    aqiLabel: 'Satisfactory',
+    forecast: [
+      { day: 'Tomorrow', condition: 'Partly Cloudy', highC: 26, lowC: 17 },
+      { day: 'Thu', condition: 'Light Rain', highC: 24, lowC: 16 },
+      { day: 'Fri', condition: 'Clear Sky', highC: 27, lowC: 16 },
+    ],
+  },
+  Delhi: {
+    city: 'New Delhi',
+    tempC: 27,
+    condition: 'Hazy Sunshine',
+    feelsLikeC: 29,
+    humidity: 48,
+    windKmh: 11,
+    aqi: 142,
+    aqiLabel: 'Moderate',
+    forecast: [
+      { day: 'Tomorrow', condition: 'Partly Cloudy', highC: 28, lowC: 16 },
+      { day: 'Thu', condition: 'Clear Sky', highC: 29, lowC: 15 },
+      { day: 'Fri', condition: 'Light Breeze', highC: 26, lowC: 14 },
+    ],
+  },
+  Mumbai: {
+    city: 'Mumbai',
+    tempC: 31,
+    condition: 'Humid & Sunny',
+    feelsLikeC: 34,
+    humidity: 72,
+    windKmh: 18,
+    aqi: 96,
+    aqiLabel: 'Satisfactory',
+    forecast: [
+      { day: 'Tomorrow', condition: 'Sunny', highC: 32, lowC: 23 },
+      { day: 'Thu', condition: 'Partly Cloudy', highC: 31, lowC: 24 },
+      { day: 'Fri', condition: 'Coastal Breeze', highC: 30, lowC: 23 },
+    ],
+  },
+};
+
+export const DECOY_WEATHER: CityWeather = CITY_WEATHER_MAP.Delhi;
+
+export const DEMOGRAPHICS: DemographicOption[] = [
+  { id: 'child', label: 'Child', cardTitle: 'CHILDREN', emoji: '👧', defaultHelpline: '1098' },
+  { id: 'woman', label: 'Woman', cardTitle: 'WOMEN', emoji: '👩', defaultHelpline: '181' },
+  { id: 'senior', label: 'Senior Citizen', cardTitle: 'SENIOR CITIZENS', emoji: '👵', defaultHelpline: '14567' },
+  { id: 'adult', label: 'Adult', cardTitle: 'ADULTS', emoji: '🧑', defaultHelpline: '112' },
+];
+
+export const SCENARIOS_BY_DEMOGRAPHIC: Record<DemographicId, ScenarioOption[]> = {
+  child: [
+    { id: 'c-phys', label: 'Physical Abuse', sublabel: 'Immediate 1098 alert', mode: 'immediate', helpline: '1098', helplineName: 'Childline India', urgency: 'CRITICAL' },
+    { id: 'c-bully', label: 'School Bullying', sublabel: 'Silent counselor chat', mode: 'counseling', helpline: '1098', helplineName: 'Childline & NGO', urgency: 'OUTREACH' },
+    { id: 'c-sad', label: 'Feeling Sad / Alone', sublabel: 'Tele-MANAS support', mode: 'counseling', helpline: '14416', helplineName: 'Tele-MANAS', urgency: 'OUTREACH' },
+    { id: 'c-touch', label: 'Unsafe Touch', sublabel: 'Immediate 1098 & 112', mode: 'immediate', helpline: '1098', helplineName: 'Childline & 112', urgency: 'CRITICAL' },
+  ],
+  woman: [
+    { id: 'w-dv', label: 'Domestic Violence', sublabel: 'Immediate 181 & PCR', mode: 'immediate', helpline: '181', helplineName: 'Women Helpline', urgency: 'CRITICAL' },
+    { id: 'w-stalk', label: 'Stalking / Followed', sublabel: 'Immediate 112 Police', mode: 'immediate', helpline: '112', helplineName: '112 Police & 181', urgency: 'CRITICAL' },
+    { id: 'w-work', label: 'Workplace Harassment', sublabel: 'Women Cell & NGO', mode: 'counseling', helpline: '181', helplineName: 'Women Cell & NGO', urgency: 'OUTREACH' },
+    { id: 'w-dowry', label: 'Dowry / Forced Act', sublabel: 'Urgent 181 dispatch', mode: 'immediate', helpline: '181', helplineName: 'Women Helpline', urgency: 'URGENT' },
+  ],
+  senior: [
+    { id: 's-neglect', label: 'Neglect / No Food', sublabel: 'Elder Line outreach', mode: 'counseling', helpline: '14567', helplineName: 'Elder Line NGO', urgency: 'OUTREACH' },
+    { id: 's-med', label: 'Medical Emergency', sublabel: 'Immediate 112 & EMS', mode: 'immediate', helpline: '112', helplineName: '112 Emergency', urgency: 'CRITICAL' },
+    { id: 's-prop', label: 'Property / Money Threat', sublabel: 'Elder Line legal', mode: 'counseling', helpline: '14567', helplineName: 'Elder Line Legal', urgency: 'OUTREACH' },
+    { id: 's-abuse', label: 'Verbal / Physical Abuse', sublabel: 'Immediate 14567 & 112', mode: 'immediate', helpline: '14567', helplineName: 'Elder Line & 112', urgency: 'CRITICAL' },
+  ],
+  adult: [
+    { id: 'a-stress', label: 'Severe Stress / Crisis', sublabel: 'Tele-MANAS 14416', mode: 'counseling', helpline: '14416', helplineName: 'Tele-MANAS', urgency: 'OUTREACH' },
+    { id: 'a-extort', label: 'Extortion / Blackmail', sublabel: 'Cyber & 112 Police', mode: 'immediate', helpline: '112', helplineName: 'Cyber & 112 Police', urgency: 'URGENT' },
+    { id: 'a-family', label: 'Family Pressure', sublabel: 'Counselor & NGO', mode: 'counseling', helpline: '14416', helplineName: 'Tele-MANAS & NGO', urgency: 'OUTREACH' },
+    { id: 'a-life', label: 'Threat to Life', sublabel: 'Immediate 112 Police', mode: 'immediate', helpline: '112', helplineName: '112 Police Dispatch', urgency: 'CRITICAL' },
+  ],
+};
+
+export const CHAT_STARTER_CHIPS = [
+  'I need someone to talk to',
+  'I feel unsafe at home',
+  'Can you call me later?',
+] as const;
+
+export const COMMAND_SAMPLE_CHIPS = [
+  { label: 'Sample CRITICAL SOS', caseId: 'NV-112-901' },
+  { label: 'Sample NGO outreach', caseId: 'NV-14416-209' },
+  { label: 'Sample Child case', caseId: 'NV-1098-441' },
+] as const;
+
+export const INITIAL_INCIDENTS: IncidentRecord[] = [
   {
-    id: "demo-sos-112",
-    label: "Immediate 112 Police SOS",
-    category: "Woman",
-    scenario: "Domestic Violence",
-    helpline: "112",
-    urgency: "CRITICAL",
-    fallbackResponse: {
-      caseId: "NS-112-8492",
-      assignedHelpline: "112 Police / 181 Women Helpline",
-      dispatchStatus: "Server Email + SMS Dispatched (Zero-Trace)",
-      latencyMs: 142,
-    },
+    caseId: 'NV-112-901',
+    category: 'sos',
+    categoryLabel: 'SOS Emergency',
+    scenario: 'Emergency SOS (112)',
+    urgency: 'CRITICAL',
+    helpline: '112',
+    helplineName: '112 National Emergency Police',
+    lat: 12.9716,
+    lng: 77.5946,
+    address: 'MG Road Sector 2, Bengaluru 560001',
+    timestamp: new Date(Date.now() - 1000 * 30).toISOString(),
+    mode: 'immediate',
+    dispatchLogs: [
+      {
+        channel: 'SMS',
+        target: '+91-112-PCR-CONTROL',
+        status: 'DELIVERED',
+        detail: '1-Tap SOS dispatched to nearest Hoysala PCR unit.',
+        timestamp: new Date(Date.now() - 1000 * 28).toISOString(),
+      },
+    ],
   },
   {
-    id: "demo-child-1098",
-    label: "Childline Outreach",
-    category: "Child",
-    scenario: "Feeling Sad / Alone",
-    helpline: "1098",
-    urgency: "OUTREACH",
-    coverStory: "School survey",
-    fallbackResponse: {
-      caseId: "NS-1098-3104",
-      assignedHelpline: "1098 Childline / 14416 Tele-MANAS",
-      dispatchStatus: "Ephemeral Counseling Channel Opened",
-      latencyMs: 98,
-    },
+    caseId: 'NV-1098-441',
+    category: 'woman',
+    categoryLabel: 'Woman',
+    scenario: 'Domestic Violence',
+    urgency: 'CRITICAL',
+    helpline: '181',
+    helplineName: 'Women Helpline + 112 PCR',
+    lat: 28.6289,
+    lng: 77.2156,
+    address: 'Block C, Connaught Place, New Delhi 110001',
+    timestamp: new Date(Date.now() - 1000 * 90).toISOString(),
+    mode: 'immediate',
+    dispatchLogs: [
+      {
+        channel: 'SMS',
+        target: '+91-181-PCR-DISPATCH',
+        status: 'DELIVERED',
+        detail: 'Silent GPS pin & priority alert dispatched to nearest PCR.',
+        timestamp: new Date(Date.now() - 1000 * 88).toISOString(),
+      },
+      {
+        channel: 'EMAIL',
+        target: 'nodal.181@delhi.gov.in',
+        status: 'SENT',
+        detail: 'Incident dossier + Google Maps link sent via central server.',
+        timestamp: new Date(Date.now() - 1000 * 87).toISOString(),
+      },
+    ],
   },
   {
-    id: "demo-elder-14567",
-    label: "Elder Line Support",
-    category: "Senior Citizen",
-    scenario: "Neglect / No Food",
-    helpline: "14567",
-    urgency: "OUTREACH",
-    coverStory: "Free health checkup",
-    fallbackResponse: {
-      caseId: "NS-14567-5521",
-      assignedHelpline: "14567 Elder Line + Local NGO",
-      dispatchStatus: "NGO Home Visit Scheduled via Cover Story",
-      latencyMs: 115,
-    },
+    caseId: 'NV-14416-209',
+    category: 'child',
+    categoryLabel: 'Child',
+    scenario: 'Feeling Sad / Alone',
+    urgency: 'OUTREACH',
+    helpline: '14416',
+    helplineName: 'Tele-MANAS & Childline NGO',
+    lat: 19.0760,
+    lng: 72.8777,
+    address: 'Sector 4, Kurla West, Mumbai 400070',
+    coverStory: 'School wellness survey (4 PM - 6 PM)',
+    timestamp: new Date(Date.now() - 1000 * 240).toISOString(),
+    mode: 'counseling',
+    dispatchLogs: [
+      {
+        channel: 'WEBSOCKET',
+        target: 'Counselor Desk #04',
+        status: 'DELIVERED',
+        detail: 'Ephemeral chat session active. Zero local trace on victim device.',
+        timestamp: new Date(Date.now() - 1000 * 238).toISOString(),
+      },
+    ],
   },
 ];
