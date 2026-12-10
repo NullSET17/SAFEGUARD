@@ -2,8 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { WeatherDecoy } from '@/components/WeatherDecoy';
-import { StealthTriage } from '@/components/StealthTriage';
+import { TriageHeader } from '@/components/TriageHeader';
+import { DemographicGrid } from '@/components/DemographicGrid';
+import { ScenarioGrid } from '@/components/ScenarioGrid';
+import { CoverStoryInput } from '@/components/CoverStoryInput';
 import { ChatDrawer } from '@/components/ChatDrawer';
+import { SosDock } from '@/components/SosDock';
 import type { ChatMessage, DemographicId, ScenarioOption } from '@/lib/mock-data';
 
 export default function HomePage() {
@@ -96,35 +100,47 @@ export default function HomePage() {
     return <WeatherDecoy onUnlock={() => setUnlocked(true)} gpsReady={gpsReady} />;
   }
 
-  if (activeChat) {
-    return (
-      <ChatDrawer
-        caseId={activeChat.caseId}
-        helpline={activeChat.helpline}
-        scenarioLabel={activeChat.scenario}
-        messages={messages}
-        onSendMessage={(text) =>
-          setMessages((prev) => [
-            ...prev,
-            { id: `${Date.now()}`, caseId: activeChat.caseId, sender: 'victim', text, timestamp: new Date().toISOString() },
-          ])
-        }
-        onSaveCoverStory={(story) => postSilentDispatch(selectedDemographic ?? 'adult', activeChat.scenario, story)}
-        onWipeAndClose={wipeToDecoy}
-        onQuickExit={handleQuickExit}
-      />
-    );
-  }
-
   return (
-    <StealthTriage
-      selectedDemographic={selectedDemographic}
-      sendingSos={sendingSos}
-      onSelectDemographic={setSelectedDemographic}
-      onBack={() => setSelectedDemographic(null)}
-      onSelectScenario={handleSelectScenario}
-      onSos={handleSos}
-      onQuickExit={handleQuickExit}
-    />
+    <div className="min-h-dvh bg-background text-foreground flex flex-col">
+      <TriageHeader onQuickExit={handleQuickExit} />
+
+      <main className="flex-1 w-full pb-28">
+        <div className="max-w-7xl mx-auto px-4 md:px-6 py-5 lg:grid lg:grid-cols-12 gap-6 flex flex-col">
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            {!selectedDemographic ? (
+              <DemographicGrid onSelect={setSelectedDemographic} />
+            ) : (
+              <ScenarioGrid
+                demographic={selectedDemographic}
+                onBack={() => setSelectedDemographic(null)}
+                onSelectScenario={handleSelectScenario}
+              />
+            )}
+            {activeChat && (
+              <CoverStoryInput
+                onSave={(story) => postSilentDispatch(selectedDemographic ?? 'adult', activeChat.scenario, story)}
+              />
+            )}
+          </div>
+
+          <div className="lg:col-span-7">
+            <ChatDrawer
+              activeChat={activeChat}
+              messages={messages}
+              onSendMessage={(text) =>
+                activeChat &&
+                setMessages((prev) => [
+                  ...prev,
+                  { id: `${Date.now()}`, caseId: activeChat.caseId, sender: 'victim', text, timestamp: new Date().toISOString() },
+                ])
+              }
+              onWipeAndClose={wipeToDecoy}
+            />
+          </div>
+        </div>
+      </main>
+
+      <SosDock sending={sendingSos} onSos={handleSos} />
+    </div>
   );
 }
