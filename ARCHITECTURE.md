@@ -1,55 +1,218 @@
-# ARCHITECTURE.md — Team NullSET Living API & Database Contract
+# ARCHITECTURE.md — SAFEGUARD (`NullSET17/SAFEGUARD`) Technical Contract
 
-**Project:** Stealth Crisis Triage & Zero-Trace Dispatch Platform  
+**Project:** SAFEGUARD — Stealth Crisis Triage & Zero-Trace Dispatch Platform  
+**Team:** NullSET  
 **Target Region:** India (`112` Police, `1098` Childline, `181` Women Helpline, `14567` Elder Line, `14416` Tele-MANAS, & Local NGOs)
 
 ---
 
-## 1. Strict Privacy & Zero-Footprint Architecture
-- **No Client-Side Persistence:** Strictly forbidden to use `localStorage`, `sessionStorage`, `IndexedDB`, or cookies on the victim's device. All user states, GPS coordinates, and chat messages reside strictly in volatile browser RAM (`useState` / in-memory JS variables).
-- **No Device-Native Alerts:** Never trigger `mailto:` or `sms:` links on the user's phone. The client sends a single silent JSON `POST` request to the backend; the server executes all emails, SMS alerts, and helpline routing.
-- **History Overwrite & Camouflage:** The URL must stay on `/` during client triage (swapping views in RAM) so browser history never logs `/sos` or `/portal`. Tapping "Quick Exit" or completing an SOS immediately clears RAM and executes `window.location.replace('https://google.com')`.
+## 1. System Architecture & Zero-Footprint Rules
+
+- **Strict Client-Side Volatile RAM-Only State:**
+  - Strictly forbidden to use `localStorage`, `sessionStorage`, `IndexedDB`, or cookies on the victim client (`/`).
+  - All user states, pre-cached GPS coordinates, selected demographic/scenario, and ephemeral chat messages reside strictly in volatile browser RAM (`useState` / in-memory JS variables).
+  - Tapping `Quick Exit (X)` or completing an SOS immediately wipes all RAM state and executes `window.location.replace('https://www.google.com')`.
+  - The browser URL must remain `/` throughout `Decoy Utility` and `Silent Triage` so browser history never logs `/sos` or `/portal`.
+- **Server-Side-Only Execution:**
+  - Never trigger `mailto:` or `sms:` links on the victim's device.
+  - All Supabase database writes (`SUPABASE_SERVICE_ROLE_KEY`), reverse-geocoding, automated Email dispatches (Nodemailer / Resend), and SMS dispatches (Twilio / Fast2SMS) execute strictly inside `src/app/api/**`.
+  - All external network/API calls must enforce `AbortController` timeouts (`<= 9000ms`), `zod` input validation, safe IP extraction (`x-forwarded-for`), and `checkRateLimit(ip)`.
 
 ---
 
-## 2. 3-Page Interface Contract
-1. **Page 1 — Decoy Camouflage Screen (`/`):**
-   - Functional Daily Weather & AQI Widget (temperature, air quality, 3-day forecast).
-   - Pre-cached GPS via `navigator.geolocation` on load under the pretext of "Fetching local weather" (stored strictly in RAM).
-   - Secret Unlock Trigger: Tapping the weather header/icon 3 times rapidly OR entering `112` in the city search box unlocks Page 2 in RAM without changing the browser URL.
-2. **Page 2 — Stealth Triage & Ephemeral Chat Portal (rendered over `/` via RAM state):**
-   - **Top Bar (15% height):** High-contrast `QUICK EXIT (X)` button pinned top-right (wipes RAM + `window.location.replace('https://google.com')`).
-   - **Center Grid (65% height):**
-     - Step 1 (Demographic Selection): 4 large visual cards — `Child`, `Woman`, `Senior Citizen`, `Adult`.
-     - Step 2 (Visual Scenario Tiles, `<100ms` swap, 2–3 words max):
-       - `Child`: Physical Abuse, School Bullying, Feeling Sad / Alone, Unsafe Touch
-       - `Woman`: Domestic Violence, Stalking / Followed, Workplace Harassment, Dowry / Forced Act
-       - `Senior Citizen`: Neglect / No Food, Medical Emergency, Property / Money Threat, Verbal / Physical Abuse
-       - `Adult`: Severe Stress / Crisis, Extortion / Blackmail, Family Pressure, Threat to Life
-     - Step 3 (Action Routing):
-       - Urgent / Physical Danger Tiles: Immediately fires silent backend dispatch with GPS + scenario and snaps back to the Decoy Weather screen.
-       - Non-Immediate / Mental Health Tiles: Opens Ephemeral Live WebSocket Chat Drawer (RAM-only, auto-wiped on exit or 60s inactivity) + optional 1-field `"Safe Cover Story / Callback Window"` input (e.g., `"Free health checkup"`, `"School survey"`).
-   - **Bottom Dock (20% height):** Full-width, pulsing RED `SOS` button pinned permanently at the bottom (1-Tap Immediate `112` / Police Dispatch bypassing all categories).
-3. **Page 3 — Responder & NGO Live Command Dashboard (`/command`):**
-   - **Left Column (35% — Live Incident Queue):** Real-time WebSocket feed sorted by urgency (`CRITICAL SOS` flashing red at top, `NGO / Therapist Outreach` in amber), displaying Case ID, demographic badge, scenario icon, timestamp, and auto-assigned Indian helpline (`112`, `1098`, `181`, `14567`, `14416`).
-   - **Center Column (40% — GPS Pin & Dispatch Log):** Interactive map/location card with exact latitude/longitude, reverse-geocoded address, requested cover story, and live status of server-side Email/SMS dispatches.
-   - **Right Column (25% — Live Ephemeral Chat Console):** Real-time WebSocket chat window for volunteer counselors / NGO responders to message a victim using the silent chat drawer.
+## 2. Locked 3-Page Interface Blueprint
+
+1. **`Decoy Utility` (`/`):**
+   - Real-time Weather & AQI camouflage (via Open-Meteo).
+   - Silent GPS pre-caching in RAM via `navigator.geolocation` on load under the pretext of fetching local weather.
+   - Secret unlock trigger: 3 rapid taps on the weather header/icon OR entering `112` in the city search box swaps to `Silent Triage` in RAM without changing the URL.
+2. **`Silent Triage` (RAM-swapped over `/` with zero URL change):**
+   - **Top Bar:** Pinned `Quick Exit (X)` button (wipes RAM + `window.location.replace('https://www.google.com')`).
+   - **Center Grid:**
+     - 4 demographic visual cards: `Child`, `Woman`, `Senior Citizen`, `Adult`.
+     - 4 visual scenario tiles per demographic (2–3 words max).
+     - Urgent / Physical Danger tiles fire `POST /api/dispatch` silently and snap back to `Decoy Utility`.
+     - Non-immediate / Mental Health tiles open an ephemeral real-time chat drawer (RAM-only, auto-wiped on exit or 60s inactivity) + 1-field `"Safe Cover Story / Callback Window"` input.
+   - **Bottom Dock:** Pinned full-width pulsing RED `SOS` button (1-tap immediate `112` Police dispatch bypassing categories).
+3. **`Command Center` (`/command`):**
+   - Protected 3-column responder dashboard (authenticated via `HttpOnly`, `Secure` session cookie):
+     - **Left Column (35%):** Live Incident Queue (sorted by urgency & timestamp).
+     - **Center Column (40%):** GPS Pin & Automated Dispatch Log (latitude, longitude, resolved address, cover story, Email/SMS status).
+     - **Right Column (25%):** Live Ephemeral Counselor Chat Console.
 
 ---
 
-## 3. API Endpoints Contract
-- `GET /api/health`
-  - Response: `{ status: "ok", timestamp: string, readiness: { aiKeyPresent: boolean, supabasePresent: boolean } }`
-- `POST /api/dispatch` (Planned — Person A)
-  - Body: `{ category, scenario, lat, lng, coverStory?, timestamp }` (validated with `zod`, rate-limited via `checkRateLimit(ip)`).
-  - Response: `ApiResponse<{ caseId: string; assignedHelpline: string; dispatchStatus: string }>`
-- **WebSocket / Socket.io** (Planned — Person A)
-  - Broadcasts new incidents to `/command` and relays ephemeral chat messages between `/` and `/command`.
+## 3. Exact API Endpoints & Request/Response JSON Payloads
+
+All endpoints return JSON and never leak raw stack traces, SQL errors, or internal file paths.
+
+### `GET /api/health`
+- **Response (`200`):**
+  ```json
+  {
+    "status": "ok",
+    "timestamp": "2026-12-10T13:45:00.000Z",
+    "readiness": {
+      "aiKeyPresent": true,
+      "supabasePresent": true
+    }
+  }
+  ```
+
+### `POST /api/dispatch`
+- **Purpose:** Receives silent triage or SOS payload, performs server-side reverse-geocoding, inserts into Supabase `incidents`, triggers automated Email (with Google Maps pin) & SMS alerts, and returns dispatch confirmation.
+- **Request Body:**
+  ```json
+  {
+    "caseId": "optional-uuid-for-idempotency",
+    "category": "CHILD | WOMAN | SENIOR | ADULT | SOS_DIRECT",
+    "scenario": "Domestic Violence",
+    "urgencyLevel": "CRITICAL_SOS | URGENT_DISPATCH | COUNSELOR_OUTREACH",
+    "latitude": 28.6139,
+    "longitude": 77.209,
+    "coverStory": "Free health checkup",
+    "timestamp": "2026-12-10T13:45:00.000Z"
+  }
+  ```
+- **Response (`200`):**
+  ```json
+  {
+    "success": true,
+    "caseId": "NS-112-8492",
+    "assignedHelpline": "112",
+    "dispatchStatus": "DISPATCHED"
+  }
+  ```
+
+### `GET /api/incidents`
+- **Purpose:** Authenticated responder endpoint for `/command` returning active and historical incidents sorted by urgency (`CRITICAL_SOS` first) and `created_at` descending.
+- **Auth:** Requires valid `HttpOnly`, `Secure` responder session cookie.
+- **Response (`200`):**
+  ```json
+  {
+    "incidents": [
+      {
+        "id": "uuid",
+        "case_code": "NS-112-8492",
+        "category": "WOMAN",
+        "scenario": "Domestic Violence",
+        "urgency_level": "CRITICAL_SOS",
+        "assigned_helpline": "112",
+        "latitude": 28.6139,
+        "longitude": 77.209,
+        "resolved_address": "Connaught Place, New Delhi",
+        "cover_story": null,
+        "email_dispatched": true,
+        "sms_dispatched": true,
+        "status": "OPEN",
+        "created_at": "2026-12-10T13:45:00.000Z"
+      }
+    ]
+  }
+  ```
+
+### `PATCH /api/incidents/[id]`
+- **Purpose:** Updates incident status and responder notes from `/command`.
+- **Auth:** Requires valid `HttpOnly`, `Secure` responder session cookie.
+- **Request Body:**
+  ```json
+  {
+    "status": "DISPATCHED | COUNSELOR_CONNECTED | RESOLVED",
+    "responderNotes": "Optional responder note"
+  }
+  ```
+- **Response (`200`):**
+  ```json
+  {
+    "success": true,
+    "incident": {
+      "id": "uuid",
+      "status": "COUNSELOR_CONNECTED"
+    }
+  }
+  ```
+
+### `POST /api/chat/message`
+- **Purpose:** Sends a real-time ephemeral message persisted on the server (`ephemeral_messages`) and broadcast via Supabase Realtime without client storage.
+- **Request Body:**
+  ```json
+  {
+    "caseId": "uuid-or-case-code",
+    "senderRole": "VICTIM | RESPONDER",
+    "content": "Safe message text (<= 2000 chars)",
+    "timestamp": "2026-12-10T13:46:00.000Z"
+  }
+  ```
+- **Response (`200`):**
+  ```json
+  {
+    "success": true,
+    "messageId": "uuid"
+  }
+  ```
+
+### `POST /api/auth/command`
+- **Purpose:** Verifies responder credentials against `responder_accounts` and sets an `HttpOnly`, `Secure`, `SameSite=Strict` session cookie for `/command` access.
+- **Request Body:**
+  ```json
+  {
+    "email": "responder@ngo.org",
+    "password": "secret"
+  }
+  ```
+- **Response (`200`):**
+  ```json
+  {
+    "success": true,
+    "responder": {
+      "organizationName": "Delhi Women Cell",
+      "role": "POLICE | NGO | COUNSELOR"
+    }
+  }
+  ```
 
 ---
 
-## 4. Database Schema (Supabase — Planned)
-- `incidents` (RLS enabled, server-side `SUPABASE_SERVICE_ROLE_KEY` only):
-  - `id` (uuid, PK), `case_id` (text), `category` (text), `scenario` (text), `urgency` (text), `helpline` (text), `lat` (double precision), `lng` (double precision), `cover_story` (text, nullable), `dispatch_status` (text), `created_at` (timestamptz)
-- `ephemeral_messages` (RLS enabled, server-side only):
-  - `id` (uuid, PK), `case_id` (text), `sender` (`'victim' | 'responder'`), `message` (text), `created_at` (timestamptz)
+## 4. Exact Supabase Table Schemas (PostgreSQL + Realtime)
+
+### `incidents`
+| Column | Type | Constraints |
+| :--- | :--- | :--- |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` |
+| `case_code` | `text` | `UNIQUE NOT NULL` |
+| `category` | `text` | `CHECK (category IN ('CHILD', 'WOMAN', 'SENIOR', 'ADULT', 'SOS_DIRECT'))` |
+| `scenario` | `text` | `NOT NULL` |
+| `urgency_level` | `text` | `CHECK (urgency_level IN ('CRITICAL_SOS', 'URGENT_DISPATCH', 'COUNSELOR_OUTREACH'))` |
+| `assigned_helpline` | `text` | `NOT NULL` (`112`, `1098`, `181`, `14567`, `14416`) |
+| `latitude` | `double precision` | `NOT NULL` |
+| `longitude` | `double precision` | `NOT NULL` |
+| `resolved_address` | `text` | `NOT NULL DEFAULT ''` |
+| `cover_story` | `text` | `NULLABLE` |
+| `email_dispatched` | `boolean` | `NOT NULL DEFAULT false` |
+| `sms_dispatched` | `boolean` | `NOT NULL DEFAULT false` |
+| `status` | `text` | `CHECK (status IN ('OPEN', 'DISPATCHED', 'COUNSELOR_CONNECTED', 'RESOLVED')) DEFAULT 'OPEN'` |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` |
+
+### `ephemeral_messages`
+| Column | Type | Constraints |
+| :--- | :--- | :--- |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` |
+| `incident_id` | `uuid` | `REFERENCES incidents(id) ON DELETE CASCADE NOT NULL` |
+| `sender_role` | `text` | `CHECK (sender_role IN ('VICTIM', 'RESPONDER')) NOT NULL` |
+| `content` | `text` | `NOT NULL` |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` |
+
+### `responder_accounts`
+| Column | Type | Constraints |
+| :--- | :--- | :--- |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` |
+| `email` | `text` | `UNIQUE NOT NULL` |
+| `password_hash` | `text` | `NOT NULL` |
+| `organization_name` | `text` | `NOT NULL` |
+| `role` | `text` | `CHECK (role IN ('POLICE', 'NGO', 'COUNSELOR')) NOT NULL` |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` |
+
+### Row-Level Security (RLS) & Realtime Publication
+- **RLS Enabled:** `ALTER TABLE incidents ENABLE ROW LEVEL SECURITY;`, `ALTER TABLE ephemeral_messages ENABLE ROW LEVEL SECURITY;`, `ALTER TABLE responder_accounts ENABLE ROW LEVEL SECURITY;`.
+- **Access Policy:** All client `anon` direct table writes/reads are denied by default. All mutations and privileged reads execute server-side in `src/app/api/**` using `SUPABASE_SERVICE_ROLE_KEY` (never exposed to client bundles).
+- **Supabase Realtime Publication:** Add `incidents` and `ephemeral_messages` to `supabase_realtime` (`ALTER PUBLICATION supabase_realtime ADD TABLE incidents, ephemeral_messages;`) so `/command` and the `Silent Triage` chat drawer receive instant live updates.
