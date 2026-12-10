@@ -1,31 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --surface: #ffffff;
-  --border-subtle: #e2e8f0;
-  --muted: #475569;
-  --navy-primary: #1b3b82;
-  --navy-dark: #142c63;
-  --navy-soft: #eff6ff;
+  --background: #000000;
+  --foreground: #ffffff;
+  --surface: rgba(255, 255, 255, 0.04);
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --muted: #a1a1aa;
+  --navy-primary: #2563eb;
+  --navy-dark: #1d4ed8;
+  --navy-soft: rgba(255, 255, 255, 0.06);
   --sos-red: #dc2626;
   --sos-red-dark: #b91c1c;
   --amber-outreach: #d97706;
-  --amber-soft: #fef3c7;
-  --command-bg: #0b132b;
-  --command-surface: #131f3d;
-  --command-border: #1e293b;
+  --amber-soft: #451a03;
+  --command-bg: #000000;
+  --command-surface: rgba(255, 255, 255, 0.04);
+  --command-border: rgba(255, 255, 255, 0.1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b132b;
-    --foreground: #f8fafc;
-    --surface: #131f3d;
-    --border-subtle: #1e293b;
-    --muted: #94a3b8;
+    --background: #000000;
+    --foreground: #ffffff;
+    --surface: rgba(255, 255, 255, 0.04);
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --muted: #a1a1aa;
   }
+}
+
+body {
+  background-color: #000000;
+  background-image: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.12), transparent 55%);
 }
 
 @theme inline {

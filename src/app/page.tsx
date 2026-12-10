@@ -13,33 +13,44 @@ import type { ChatMessage, DemographicId, ScenarioOption } from '@/lib/mock-data
 export default function HomePage() {
   const [unlocked, setUnlocked] = useState(false);
   const [gpsReady, setGpsReady] = useState(false);
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [coords, setCoords] = useState<{ latitude: number | null; longitude: number | null }>({
+    latitude: null,
+    longitude: null,
+  });
+  const [locationStatus, setLocationStatus] = useState<string>('');
   const [selectedDemographic, setSelectedDemographic] = useState<DemographicId | null>(null);
   const [activeChat, setActiveChat] = useState<{ caseId: string; helpline: string; scenario: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sendingSos, setSendingSos] = useState(false);
 
-  const requestGps = useCallback(() => {
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-          setGpsReady(true);
-        },
-        (err) => {
-          console.warn('Geolocation error:', err.message);
-          setGpsReady(true);
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-      );
-    } else {
+  const handleRequestLocation = useCallback(() => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      setLocationStatus('Geolocation not supported by browser');
       setGpsReady(true);
+      return;
     }
+    setLocationStatus('Requesting location permission...');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setCoords({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        setLocationStatus('Local weather synced');
+        setGpsReady(true);
+      },
+      (error) => {
+        setCoords({ latitude: null, longitude: null });
+        setLocationStatus(`Location not granted (${error.message})`);
+        setGpsReady(true);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   }, []);
 
   useEffect(() => {
-    requestGps();
-  }, [requestGps]);
+    handleRequestLocation();
+  }, [handleRequestLocation]);
 
   const wipeToDecoy = useCallback(() => {
     setUnlocked(false);
@@ -58,21 +69,6 @@ export default function HomePage() {
 
   const postSilentDispatch = useCallback(
     async (category: DemographicId | 'sos', scenario: string, coverStory?: string) => {
-      let activeCoords = coords;
-      if (!activeCoords && typeof navigator !== 'undefined' && navigator.geolocation) {
-        activeCoords = await new Promise<{ latitude: number; longitude: number } | null>((resolve) => {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              const next = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-              setCoords(next);
-              resolve(next);
-            },
-            () => resolve(null),
-            { enableHighAccuracy: true, timeout: 3000, maximumAge: 0 }
-          );
-        });
-      }
-
       try {
         await fetch('/api/dispatch', {
           method: 'POST',
@@ -80,8 +76,8 @@ export default function HomePage() {
           body: JSON.stringify({
             category,
             scenario,
-            latitude: activeCoords?.latitude ?? null,
-            longitude: activeCoords?.longitude ?? null,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
             coverStory,
             timestamp: new Date().toISOString(),
           }),
@@ -119,7 +115,14 @@ export default function HomePage() {
   );
 
   if (!unlocked) {
-    return <WeatherDecoy onUnlock={() => setUnlocked(true)} gpsReady={gpsReady} onRequestGps={requestGps} />;
+    return (
+      <WeatherDecoy
+        onUnlock={() => setUnlocked(true)}
+        gpsReady={gpsReady}
+        onRequestGps={handleRequestLocation}
+        locationStatus={locationStatus}
+      />
+    );
   }
 
   return (

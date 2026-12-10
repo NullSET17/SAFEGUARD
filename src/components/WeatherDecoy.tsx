@@ -10,9 +10,10 @@ interface Props {
   onUnlock: () => void;
   gpsReady: boolean;
   onRequestGps?: () => void;
+  locationStatus?: string;
 }
 
-export function WeatherDecoy({ onUnlock, gpsReady, onRequestGps }: Props) {
+export function WeatherDecoy({ onUnlock, gpsReady, onRequestGps, locationStatus }: Props) {
   const { viewState, setViewState, activeStep, triggerLoad } = useMockLoad('populated');
   const [weather, setWeather] = useState<CityWeather>(DECOY_WEATHER);
   const [cityQuery, setCityQuery] = useState('');
@@ -70,6 +71,7 @@ export function WeatherDecoy({ onUnlock, gpsReady, onRequestGps }: Props) {
             onSelectCity={loadCity}
             onSetViewState={setViewState}
             onRequestGps={onRequestGps}
+            locationStatus={locationStatus}
           />
         </div>
         <div className="lg:col-span-7">

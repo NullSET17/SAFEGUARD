@@ -147,11 +147,11 @@ export async function POST(
   const resolvedAddress =
     latitude !== null && longitude !== null
       ? await reverseGeocode(latitude, longitude)
-      : "Location unavailable (GPS not granted)";
+      : "GPS permission not granted";
   const mapsUrl =
     latitude !== null && longitude !== null
       ? `https://www.google.com/maps?q=${latitude},${longitude}`
-      : "Location unavailable";
+      : "GPS permission not granted";
 
   let caseId: string = crypto.randomUUID();
 
